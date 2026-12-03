@@ -15,7 +15,7 @@ People often face long, complex documents and language barriers when trying to f
 ## Technology
 
 - **Frontend:** Next.js 16, React 19, TypeScript, App Router, Tailwind CSS 4, ESLint, Lucide React
-- **Backend:** Python, FastAPI, Uvicorn, Pydantic
+- **Backend:** Python, FastAPI, Uvicorn, Pydantic, PyMuPDF, RapidOCR (ONNX Runtime)
 
 ## Architecture
 
@@ -33,7 +33,9 @@ saral-ai/
 
 ## Setup
 
-Requirements: Node.js 22 or later, npm, and Python 3.11 or later.
+Requirements: Node.js 22 or later, npm, and Python 3.11–3.13. Python 3.14+ may not yet have a compatible ONNX Runtime wheel.
+
+OCR runs locally with English or Hindi (Devanagari) recognition models. RapidOCR downloads its model files the first time OCR is used; OCR requires network access for that first download. Uploads are temporarily buffered for processing and are not saved as project documents.
 
 ### Frontend
 
@@ -56,10 +58,14 @@ python -m venv .venv
 # Activate the environment: source .venv/bin/activate (Windows: .venv\Scripts\activate)
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --env-file .env
 ```
 
 The health check is at <http://localhost:8000/api/health>; interactive API docs are at <http://localhost:8000/docs>.
+
+### Document processing
+
+The dashboard accepts PDF, PNG, JPG, and JPEG files up to 20 MB. Choose English or Hindi for OCR. PDFs with at least 40 extractable characters on a page use PyMuPDF text extraction; sparse pages and uploaded images use RapidOCR. The API is `POST /api/v1/documents/process` with multipart fields `file` and optional `language` (`en` or `hi`). Documents are limited to 50 pages and rendered pages to 20 megapixels for OCR. Model files are fetched from RapidOCR's configured model host on first OCR use. The response labels Devanagari text as Hindi; other language values are left blank unless detected confidently.
 
 ## Development checks
 
@@ -87,4 +93,4 @@ docs/                   # Architecture documentation
 
 ## Current status
 
-The project foundation is in place: responsive UI routes, FastAPI health endpoint, local development configuration, and architecture documentation. Document processing, uploads, translation, summarization, persistence, and AI services are not implemented yet.
+Phase 2 adds in-memory document upload, page-level PDF extraction, OCR, and dashboard results. Translation, summarization, persistence, and other AI services are not implemented.
