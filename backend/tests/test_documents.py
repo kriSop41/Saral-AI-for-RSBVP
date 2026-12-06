@@ -63,7 +63,39 @@ def test_image_upload_uses_selected_hindi_ocr(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_invalid_extension_and_mismatched_content_are_rejected() -> None:
-    with pytest.raises(DocumentProcessingError, match="Unsupported file type"):
+    with pytest.raises(DocumentProcessingError, match="Choose a PDF"):
         process_document(b"x", "notes.txt", "en")
     with pytest.raises(DocumentProcessingError, match="damaged"):
         process_document(b"not a pdf", "notes.pdf", "en")
+
+
+def test_image_extension_requires_matching_file_signature() -> None:
+    with pytest.raises(DocumentProcessingError, match="may not be a PNG"):
+        process_document(b"not a png", "image.png", "en")
+
+
+def test_page_limit_is_checked_before_processing(monkeypatch: pytest.MonkeyPatch) -> None:
+    document = pymupdf.open()
+    document.new_page()
+    document.new_page()
+    monkeypatch.setattr(document_processing, "MAX_DOCUMENT_PAGES", 1)
+    with pytest.raises(DocumentProcessingError, match="at most 1 pages"):
+        process_document(document.tobytes(), "two-pages.pdf", "en")
+
+
+def test_ocr_failure_is_reported_as_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(page: pymupdf.Page, language: str) -> str:
+        raise RuntimeError("runtime unavailable")
+
+    monkeypatch.setattr(document_processing, "_ocr_page", unavailable)
+    with pytest.raises(document_processing.OCRUnavailableError):
+        process_document(scanned_pdf(), "scan.pdf", "en")
+
+
+def test_missing_onnx_runtime_has_a_clear_setup_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(page: pymupdf.Page, language: str) -> str:
+        raise ImportError("onnxruntime is not installed.")
+
+    monkeypatch.setattr(document_processing, "_ocr_page", unavailable)
+    with pytest.raises(document_processing.OCRUnavailableError, match="temporarily unavailable"):
+        process_document(scanned_pdf(), "scan.pdf", "en")

@@ -58,7 +58,13 @@ def process_document(data: bytes, filename: str, language: str) -> DocumentProce
     suffix = filename.rsplit(".", 1)[-1].lower()
     kind = "jpeg" if suffix in {"jpg", "jpeg"} else suffix
     if kind not in {"pdf", "png", "jpeg"}:
-        raise DocumentProcessingError("Unsupported file type. Upload a PDF, PNG, JPG, or JPEG.")
+        raise DocumentProcessingError("Choose a PDF, PNG, JPG, or JPEG file.")
+    if kind == "pdf" and b"%PDF-" not in data[:1024]:
+        raise DocumentProcessingError("This file may be damaged or may not be a PDF.")
+    if kind == "png" and not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise DocumentProcessingError("This file may not be a PNG image.")
+    if kind == "jpeg" and not data.startswith(b"\xff\xd8\xff"):
+        raise DocumentProcessingError("This file may not be a JPG image.")
 
     try:
         with pymupdf.open(stream=data, filetype=kind) as document:
@@ -78,11 +84,17 @@ def process_document(data: bytes, filename: str, language: str) -> DocumentProce
                     try:
                         text = _ocr_page(page, language)
                     except Exception as exc:
+                        if isinstance(exc, ImportError) and "onnxruntime" in str(exc).lower():
+                            raise OCRUnavailableError(
+                                "Text reading is temporarily unavailable. Please try again later."
+                            ) from exc
                         raise OCRUnavailableError(
-                            "OCR could not process this file. Check that the OCR model can be downloaded and try again."
+                            "We couldn't read text on this page. Try a clearer scan or image."
                         ) from exc
                 if not text:
-                    warnings.append(f"Page {index + 1} did not yield extractable text.")
+                    warnings.append(f"We couldn't find readable text on page {index + 1}.")
+                elif language == "hi" and method == "ocr":
+                    warnings.append("Hindi text can be misread. Check it against the original page.")
                 pages.append(ExtractedPage(
                     page_number=index + 1,
                     text=text,
@@ -100,4 +112,4 @@ def process_document(data: bytes, filename: str, language: str) -> DocumentProce
     except DocumentProcessingError:
         raise
     except (pymupdf.FileDataError, ValueError, RuntimeError) as exc:
-        raise DocumentProcessingError("The uploaded file is damaged or does not match its extension.") from exc
+        raise DocumentProcessingError("This file appears damaged or may not be a supported document.") from exc

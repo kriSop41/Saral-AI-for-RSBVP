@@ -2,10 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import cors_origins
+from app.core.config import MAX_UPLOAD_BYTES
+from app.core.request_limits import UploadSizeLimitMiddleware
 from app.schemas.health import HealthResponse
 from app.api.v1.router import router as v1_router
 
 app = FastAPI(title="SARAL AI API", version="0.1.0")
+app.add_middleware(UploadSizeLimitMiddleware, max_bytes=MAX_UPLOAD_BYTES)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
