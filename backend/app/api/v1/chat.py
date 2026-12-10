@@ -13,9 +13,9 @@ async def chat_about_document(request: DocumentChatRequest) -> DocumentChatRespo
     if not request.consent:
         raise HTTPException(status_code=403, detail="Explicit consent is required before sending document text to the external AI service.")
     try:
-        answer = await run_in_threadpool(
-            answer_document_question, request.document_text, request.question, request.language, request.history
+        answer, evidence, insufficient = await run_in_threadpool(
+            answer_document_question, request.pages, request.question, request.language, request.history
         )
     except SummaryUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return DocumentChatResponse(answer=answer)
+    return DocumentChatResponse(answer=answer, evidence=evidence, insufficient_evidence=insufficient)

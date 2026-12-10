@@ -5,7 +5,7 @@ from app.schemas.documents import DocumentAction, DocumentEvidence, ExtractedPag
 
 ACTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("deadline", re.compile(r"\b(deadline|due date|last date|before|by\s+|within \d|no later than|submit by|on or before)\b", re.I)),
-    ("amount", re.compile(r"(?:₹|\b(?:rs\.?|inr|amount|fee|cost|stipend|salary|grant)\b|\b\d[\d,]*(?:\.\d+)?\s*(?:rupees|lakh|lakhs|crore|crores)\b)", re.I)),
+    ("amount", re.compile(r"(?:₹|\b(?:rs\.?|inr|amount|fee|cost|stipend|salary)\b|\b\d[\d,]*(?:\.\d+)?\s*(?:rupees|lakh|lakhs|crore|crores)\b)", re.I)),
     ("eligibility", re.compile(r"\b(eligible|eligibility|qualif(?:y|ies|ied|ication)|age limit|resident of|must be \d|minimum marks)\b", re.I)),
     ("requirement", re.compile(r"\b(required|requirement|must submit|documents needed|attach|enclose|proof of|certificate)\b", re.I)),
     ("instruction", re.compile(r"\b(please|must |shall |should |instructions?|apply through|submit|upload|contact|visit)\b", re.I)),

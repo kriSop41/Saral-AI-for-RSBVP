@@ -28,6 +28,11 @@ def test_unanswerable_question_returns_no_fake_citation() -> None:
     assert insufficient is True
 
 
+def test_grant_title_is_not_misclassified_as_an_amount() -> None:
+    pages = [page(1, "SARAL Community Grant")]
+    assert not any(action.category == "amount" and action.text == "SARAL Community Grant" for action in extract_actions(pages))
+
+
 def test_comparison_reports_added_removed_modified_text_with_pages() -> None:
     changes = compare_pages(
         [page(1, "Deadline: 12 May\nFee: ₹250\nSubmit online")],

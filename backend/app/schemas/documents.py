@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ExtractedPage(BaseModel):
@@ -75,15 +75,23 @@ class DocumentChatMessage(BaseModel):
 
 
 class DocumentChatRequest(BaseModel):
-    document_text: str = Field(min_length=1, max_length=20_000)
+    pages: list[ExtractedPage] = Field(min_length=1, max_length=50)
     question: str = Field(min_length=1, max_length=1_000)
     language: Literal["en", "hi"] = "en"
     history: list[DocumentChatMessage] = Field(default_factory=list, max_length=8)
     consent: bool = False
 
+    @model_validator(mode="after")
+    def text_limit(self) -> "DocumentChatRequest":
+        if sum(len(page.text) for page in self.pages) > 20_000:
+            raise ValueError("The document text must be at most 20,000 characters.")
+        return self
+
 
 class DocumentChatResponse(BaseModel):
     answer: str
+    evidence: list[DocumentEvidence] = Field(default_factory=list)
+    insufficient_evidence: bool
 
 
 class DocumentTranslationRequest(BaseModel):
