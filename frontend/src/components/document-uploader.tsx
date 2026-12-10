@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, FileText, Languages, LoaderCircle, UploadCloud } from "lucide-react";
+import { AlertCircle, CheckCircle2, FileText, Languages, ListChecks, LoaderCircle, MessageSquareText, UploadCloud } from "lucide-react";
 import { DocumentChat } from "@/components/document-chat";
 import { useDocumentState } from "@/components/document-state";
 
@@ -10,14 +11,18 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(["pdf", "png", "jpg", "jpeg"]);
 
-export function DocumentUploader() {
+export type DocumentToolMode = "reader" | "translator" | "ask" | "extract";
+
+export function DocumentUploader({ mode = "reader" }: { mode?: DocumentToolMode }) {
   const { result, setResult, file, setFile, previewUrl, setPreviewUrl, addRecent, language, setLanguage, cloudConsent } = useDocumentState();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<"workspace" | "chat">("workspace");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [activePage, setActivePage] = useState(1);
   const [targetLanguage, setTargetLanguage] = useState("Hindi");
   const [translatedPages, setTranslatedPages] = useState<string[]>([]);
   const [translatedPdfReady, setTranslatedPdfReady] = useState(false);
@@ -25,7 +30,7 @@ export function DocumentUploader() {
   const [translating, setTranslating] = useState(false);
 
   function upload() {
-    const file = input.current?.files?.[0];
+    const file = selectedFile ?? input.current?.files?.[0];
     if (!file) return setError("Choose a PDF, PNG, JPG, or JPEG file first.");
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     if (!ACCEPTED_TYPES.has(extension)) return setError("That file type is not supported. Choose a PDF, PNG, JPG, or JPEG.");
@@ -56,8 +61,9 @@ export function DocumentUploader() {
           return;
         }
         setResult(payload);
+        setActivePage(1);
         setFile(file);
-        addRecent({ filename: payload.filename, number_of_pages: payload.number_of_pages });
+        addRecent({ filename: payload.filename, number_of_pages: payload.number_of_pages, document_type: payload.document_type, processing_status: payload.processing_status });
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         setPreviewUrl(URL.createObjectURL(file));
         setProgress(100);
@@ -98,26 +104,27 @@ export function DocumentUploader() {
     finally { setTranslating(false); }
   }
 
-  return <section className={`document-workspace${view === "chat" ? " chat-view" : ""}`} aria-label="Document workspace and chat">
-    <div className="workspace-tabs" role="tablist" aria-label="Document tools"><button id="workspace-tab" role="tab" aria-selected={view === "workspace"} aria-controls="workspace-panel" className={view === "workspace" ? "active" : ""} onClick={() => setView("workspace")}>Workspace</button><button id="chat-tab" role="tab" aria-selected={view === "chat"} aria-controls="chat-panel" className={view === "chat" ? "active" : ""} onClick={() => setView("chat")}>Chat with document</button></div>
-    <div id="workspace-panel" role="tabpanel" aria-labelledby="workspace-tab" hidden={view !== "workspace"}>
-    <div className="upload-card upload-interactive"><span className="upload-icon"><UploadCloud size={22} /></span><div className="upload-copy"><h2 id="upload-heading">Process a document</h2><p>Choose a PDF or image up to 20 MB. Your file is not saved.</p>
-      <div className="upload-controls"><label className="file-picker">Choose file<input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled={busy} /></label>
+  const page = result?.pages.find((item) => item.page_number === activePage) ?? result?.pages[0];
+  return <section className={`document-workspace tool-mode-${mode}`} aria-label={`${mode} document workspace`}>
+    {mode === "reader" && <div className={`upload-card upload-interactive${dragOver ? " drag-over" : ""}`} onDragOver={(event) => { event.preventDefault(); setDragOver(true); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); }} onDrop={(event) => { event.preventDefault(); setDragOver(false); const dropped = event.dataTransfer.files[0]; if (dropped) setSelectedFile(dropped); }}><span className="upload-icon"><UploadCloud size={22} /></span><div className="upload-copy"><h2>Process a document</h2><p>{dragOver ? "Drop the document here" : "Drag a file here or choose one. PDF, PNG, JPG or JPEG up to 20 MB. Files are processed temporarily."}</p>
+      <div className="upload-controls"><label className="file-picker">{selectedFile ? selectedFile.name : "Choose file"}<input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" disabled={busy} onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} /></label>
         <label className="language-choice"><Languages size={15} /><span>Text language</span><select aria-label="Text language" value={language} onChange={(event) => setLanguage(event.target.value)} disabled={busy}><option value="en">English</option><option value="hi">Hindi</option></select></label>
         <button className="button-primary" type="button" onClick={upload} disabled={busy}>{busy ? <LoaderCircle className="spin" size={15} /> : <UploadCloud size={15} />}{busy ? "Processing…" : "Upload and process"}</button></div>
       <p className="language-hint">For scans or photos, choose the language the text is written in. Most PDFs are read automatically.</p>
-    </div></div>
-    {view === "workspace" && busy && <div className="upload-progress" role="status" aria-live="polite"><div className="progress-copy"><span>{status}</span><span>{progress}% uploaded</span></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div></div>}
-    {view === "workspace" && error && <p className="upload-message error-message" role="alert"><AlertCircle size={16} />{error}</p>}
-    {result && <section className="results-section" aria-labelledby="results-heading"><div className="result-banner"><CheckCircle2 size={17} /><span><strong id="results-heading">{result.filename}</strong> · {result.number_of_pages} {result.number_of_pages === 1 ? "page" : "pages"} processed</span><span className="result-status">{result.processing_status === "completed" ? "Complete" : "Finished with notes"}</span></div>
+    </div></div>}
+    {mode === "reader" && busy && <div className="upload-progress" role="status" aria-live="polite"><div className="progress-copy"><span>{status}</span><span>{progress}% uploaded</span></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div></div>}
+    {mode === "reader" && error && <p className="upload-message error-message" role="alert"><AlertCircle size={16} />{error}</p>}
+    {result && <div className="result-banner"><CheckCircle2 size={17} /><span><strong>{result.filename}</strong> · {result.document_type.toUpperCase()} · {result.number_of_pages} {result.number_of_pages === 1 ? "page" : "pages"}</span><span className="result-status">{result.processing_status === "completed" ? "Processed" : "Processed with notes"}</span></div>}
+    {mode === "reader" && result && <>
       {result.warnings.map((warning) => <p className="upload-message warning-message" key={warning}><AlertCircle size={15} />{warning}</p>)}
-      <section className="translation-tools"><h2>Document Translator</h2><p>Translation uses an external AI service. The extracted text is sent only after consent is enabled in Settings.</p><div><label>Language<select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}><option>Hindi</option><option>Bengali</option><option>Tamil</option><option>Telugu</option><option>Marathi</option><option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Punjabi</option><option>Urdu</option></select></label><button className="button-primary" onClick={translateDocument} disabled={translating || !cloudConsent}>{translating ? "Translating…" : file?.type === "application/pdf" ? "Translate and download PDF" : "Translate to text"}</button></div>{!cloudConsent && <p>Enable external AI consent in Settings to use translation.</p>}{translationError && <p className="upload-message error-message" role="alert">{translationError}</p>}{translatedPdfReady && <p role="status">Your translated PDF was downloaded.</p>}{translatedPages.length > 0 && (!translatedPdfReady) && <div className="translated-pages">{translatedPages.map((text, index) => <article key={index}><h3>Page {index + 1}</h3><pre>{text}</pre></article>)}</div>}</section>
-      <section className="action-extraction"><h2>Document to Action</h2><p>Local text scan. Each item is a verbatim passage; verify it on the cited page.</p>{result.actions.length ? <ul>{result.actions.map((action, index) => <li key={`${action.page_number}-${index}`}><span className="action-category">{action.category}</span><blockquote>{action.text}</blockquote><small>Page {action.page_number}</small></li>)}</ul> : <p>No deadline, amount, eligibility, requirement, or instruction passages were detected. Review the extracted pages.</p>}</section>
-      <div className="reader-layout">{file && previewUrl && <details className="original-document"><summary>Original document</summary>{file.type === "application/pdf" ? <iframe src={previewUrl} title={`Original document: ${file.name}`} /> : <Image src={previewUrl} alt={`Original document: ${file.name}`} width={1200} height={1600} unoptimized />}</details>}
-        <details className="page-results"><summary>Extracted text · {result.number_of_pages} {result.number_of_pages === 1 ? "page" : "pages"}</summary>{result.pages.map((page) => <article className="page-result" key={page.page_number}><header><span className="page-title-small"><FileText size={16} />Page {page.page_number}</span><span className="page-badges"><span>{page.extraction_method === "pdf_text" ? "Read from PDF" : file?.type === "application/pdf" ? "Read from scanned page" : "Read from image"}</span>{page.detected_language && <span>{page.detected_language === "hi" ? "Hindi" : "English"}</span>}</span></header><pre>{page.text || "We couldn't find readable text on this page."}</pre></article>)}</details>
+      <div className="document-panels reader-panels">
+        <details className="original-document workspace-panel" open><summary>Original document</summary>{file && previewUrl && (file.type === "application/pdf" ? <iframe src={previewUrl} title={`Original document: ${file.name}`} /> : <Image src={previewUrl} alt={`Original document: ${file.name}`} width={1200} height={1600} unoptimized />)}</details>
+        <section className="page-results workspace-panel" aria-labelledby="extracted-heading"><header className="panel-heading"><div><div className="eyebrow">Smart reader</div><h2 id="extracted-heading">Extracted text</h2></div><span className="page-method">{page?.extraction_method === "pdf_text" ? "PDF text" : page?.extraction_method === "ocr" ? "OCR" : ""}</span></header>{page && <><article className="page-result"><header><span className="page-title-small"><FileText size={16} />Page {page.page_number}</span><span className="page-badges">{page.detected_language && <span>{page.detected_language === "hi" ? "Hindi" : "English"}</span>}</span></header><pre>{page.text || "We couldn't find readable text on this page."}</pre></article><div className="page-navigation"><button type="button" onClick={() => setActivePage((current) => Math.max(1, current - 1))} disabled={activePage <= 1}>Previous page</button><span>Page {page.page_number} of {result.number_of_pages}</span><button type="button" onClick={() => setActivePage((current) => Math.min(result.number_of_pages, current + 1))} disabled={activePage >= result.number_of_pages}>Next page</button></div></>}</section>
       </div>
-    </section>}
-    </div>
-    <DocumentChat id="chat-panel" hidden={view !== "chat"} pages={result?.pages ?? null} language={language} />
+    </>}
+    {mode === "translator" && result && <section className="translation-tools"><div><div><div className="eyebrow">Document tools</div><h2>Document Translator</h2><p>Send extracted text to OpenAI for translation after enabling consent in Settings.</p></div><div className="translator-controls"><label>Language<select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}><option>Hindi</option><option>Bengali</option><option>Tamil</option><option>Telugu</option><option>Marathi</option><option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Punjabi</option><option>Urdu</option></select></label><button className="button-primary" onClick={translateDocument} disabled={translating || !cloudConsent}>{translating ? "Translating…" : file?.type === "application/pdf" ? "Translate and download PDF" : "Translate to text"}</button></div></div>{!cloudConsent && <p className="tool-note">Enable OpenAI consent in <Link href="/settings">Settings</Link> to use translation.</p>}{translationError && <p className="upload-message error-message" role="alert">{translationError}</p>}{translatedPdfReady && <p role="status">Your translated PDF was downloaded.</p>}{translatedPages.length > 0 && !translatedPdfReady && <div className="translated-pages">{translatedPages.map((text, index) => <article key={index}><h3>Page {index + 1}</h3><pre>{text}</pre></article>)}</div>}</section>}
+    {mode === "ask" && result && <DocumentChat pages={result.pages} language={language} />}
+    {mode === "extract" && result && <section className="action-extraction"><div className="eyebrow">Local extraction</div><h2>Important information</h2><p>Detected passages are copied from the document. Check each cited page; keyword matching can miss context.</p>{result.actions.length ? <ul>{result.actions.map((action, index) => <li key={`${action.page_number}-${index}`}><span className="action-category">{action.category}</span><blockquote>{action.text}</blockquote><small>Page {action.page_number}</small></li>)}</ul> : <div className="tool-empty">No deadline, amount, eligibility, requirement, or instruction passages were detected. Review the extracted page text.</div>}</section>}
+    {mode !== "reader" && !result && <div className="tool-empty-card tool-required-state"><span className="feature-icon">{mode === "translator" ? <Languages size={18} /> : mode === "ask" ? <MessageSquareText size={18} /> : <ListChecks size={18} />}</span><h2>Start with a document</h2><p>Upload and process a document in Smart Document Reader. It will be available here for translation, questions, or information extraction during this visit.</p><Link className="button-primary" href="/reader"><UploadCloud size={15} /> Open Smart Document Reader</Link></div>}
   </section>;
 }

@@ -5,7 +5,7 @@ import { createContext, useContext, useState } from "react";
 export type Page = { page_number: number; text: string; extraction_method: "pdf_text" | "ocr"; detected_language: string | null };
 export type Action = { category: "deadline" | "amount" | "eligibility" | "requirement" | "instruction"; page_number: number; text: string };
 export type Result = { filename: string; document_type: string; number_of_pages: number; pages: Page[]; actions: Action[]; processing_status: "completed" | "completed_with_warnings"; warnings: string[] };
-export type Recent = { filename: string; number_of_pages: number };
+export type Recent = { filename: string; number_of_pages: number; document_type: string; processing_status: "completed" | "completed_with_warnings" };
 type State = { result: Result | null; setResult: (value: Result | null) => void; file: File | null; setFile: (value: File | null) => void; previewUrl: string; setPreviewUrl: (value: string) => void; recent: Recent[]; addRecent: (value: Recent) => void; language: string; setLanguage: (value: string) => void; cloudConsent: boolean; setCloudConsent: (value: boolean) => void };
 const Context = createContext<State | null>(null);
 export function DocumentStateProvider({ children }: { children: React.ReactNode }) {
