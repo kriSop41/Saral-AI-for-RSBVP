@@ -10,6 +10,8 @@ router = APIRouter()
 
 @router.post("/documents/translate", response_model=DocumentTranslationResponse, tags=["documents"])
 async def translate(request: DocumentTranslationRequest) -> DocumentTranslationResponse:
+    if not request.consent:
+        raise HTTPException(status_code=403, detail="Explicit consent is required before sending document text to the external AI service.")
     try:
         pages, pdf = await run_in_threadpool(translate_pages, request.pages, request.target_language, request.make_pdf)
     except SummaryUnavailableError as exc:

@@ -11,7 +11,7 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const ACCEPTED_TYPES = new Set(["pdf", "png", "jpg", "jpeg"]);
 
 export function DocumentUploader() {
-  const { result, setResult, file, setFile, previewUrl, setPreviewUrl, addRecent, language, setLanguage } = useDocumentState();
+  const { result, setResult, file, setFile, previewUrl, setPreviewUrl, addRecent, language, setLanguage, cloudConsent } = useDocumentState();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
@@ -78,12 +78,12 @@ export function DocumentUploader() {
   }
 
   async function translateDocument() {
-    if (!result) return;
+    if (!result || !cloudConsent) return;
     setTranslating(true);
     setTranslationError("");
     try {
       const isPdf = file?.type === "application/pdf";
-      const response = await fetch(`${API_URL}/api/v1/documents/translate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: result.pages.map((page) => page.text).slice(0, 50), target_language: targetLanguage, make_pdf: isPdf }) });
+      const response = await fetch(`${API_URL}/api/v1/documents/translate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pages: result.pages.map((page) => page.text).slice(0, 50), target_language: targetLanguage, make_pdf: isPdf, consent: true }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.detail || "We couldn't translate this document.");
       setTranslatedPages(payload.pages);
@@ -111,7 +111,8 @@ export function DocumentUploader() {
     {view === "workspace" && error && <p className="upload-message error-message" role="alert"><AlertCircle size={16} />{error}</p>}
     {result && <section className="results-section" aria-labelledby="results-heading"><div className="result-banner"><CheckCircle2 size={17} /><span><strong id="results-heading">{result.filename}</strong> · {result.number_of_pages} {result.number_of_pages === 1 ? "page" : "pages"} processed</span><span className="result-status">{result.processing_status === "completed" ? "Complete" : "Finished with notes"}</span></div>
       {result.warnings.map((warning) => <p className="upload-message warning-message" key={warning}><AlertCircle size={15} />{warning}</p>)}
-      <section className="translation-tools"><h2>Translate this document</h2><p>Send the extracted text to OpenAI for translation. Results may need checking.</p><div><label>Language<select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}><option>Hindi</option><option>Bengali</option><option>Tamil</option><option>Telugu</option><option>Marathi</option><option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Punjabi</option><option>Urdu</option></select></label><button className="button-primary" onClick={translateDocument} disabled={translating}>{translating ? "Translating…" : file?.type === "application/pdf" ? "Translate and download PDF" : "Translate to text"}</button></div>{translationError && <p className="upload-message error-message" role="alert">{translationError}</p>}{translatedPdfReady && <p role="status">Your translated PDF was downloaded.</p>}{translatedPages.length > 0 && (!translatedPdfReady) && <div className="translated-pages">{translatedPages.map((text, index) => <article key={index}><h3>Page {index + 1}</h3><pre>{text}</pre></article>)}</div>}</section>
+      <section className="translation-tools"><h2>Document Translator</h2><p>Translation uses an external AI service. The extracted text is sent only after consent is enabled in Settings.</p><div><label>Language<select value={targetLanguage} onChange={(event) => setTargetLanguage(event.target.value)}><option>Hindi</option><option>Bengali</option><option>Tamil</option><option>Telugu</option><option>Marathi</option><option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Punjabi</option><option>Urdu</option></select></label><button className="button-primary" onClick={translateDocument} disabled={translating || !cloudConsent}>{translating ? "Translating…" : file?.type === "application/pdf" ? "Translate and download PDF" : "Translate to text"}</button></div>{!cloudConsent && <p>Enable external AI consent in Settings to use translation.</p>}{translationError && <p className="upload-message error-message" role="alert">{translationError}</p>}{translatedPdfReady && <p role="status">Your translated PDF was downloaded.</p>}{translatedPages.length > 0 && (!translatedPdfReady) && <div className="translated-pages">{translatedPages.map((text, index) => <article key={index}><h3>Page {index + 1}</h3><pre>{text}</pre></article>)}</div>}</section>
+      <section className="action-extraction"><h2>Document to Action</h2><p>Local text scan. Each item is a verbatim passage; verify it on the cited page.</p>{result.actions.length ? <ul>{result.actions.map((action, index) => <li key={`${action.page_number}-${index}`}><span className="action-category">{action.category}</span><blockquote>{action.text}</blockquote><small>Page {action.page_number}</small></li>)}</ul> : <p>No deadline, amount, eligibility, requirement, or instruction passages were detected. Review the extracted pages.</p>}</section>
       <div className="reader-layout">{file && previewUrl && <details className="original-document"><summary>Original document</summary>{file.type === "application/pdf" ? <iframe src={previewUrl} title={`Original document: ${file.name}`} /> : <Image src={previewUrl} alt={`Original document: ${file.name}`} width={1200} height={1600} unoptimized />}</details>}
         <details className="page-results"><summary>Extracted text · {result.number_of_pages} {result.number_of_pages === 1 ? "page" : "pages"}</summary>{result.pages.map((page) => <article className="page-result" key={page.page_number}><header><span className="page-title-small"><FileText size={16} />Page {page.page_number}</span><span className="page-badges"><span>{page.extraction_method === "pdf_text" ? "Read from PDF" : file?.type === "application/pdf" ? "Read from scanned page" : "Read from image"}</span>{page.detected_language && <span>{page.detected_language === "hi" ? "Hindi" : "English"}</span>}</span></header><pre>{page.text || "We couldn't find readable text on this page."}</pre></article>)}</details>
       </div>

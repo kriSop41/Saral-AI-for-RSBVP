@@ -10,6 +10,8 @@ router = APIRouter()
 
 @router.post("/documents/chat", response_model=DocumentChatResponse, tags=["documents"])
 async def chat_about_document(request: DocumentChatRequest) -> DocumentChatResponse:
+    if not request.consent:
+        raise HTTPException(status_code=403, detail="Explicit consent is required before sending document text to the external AI service.")
     try:
         answer = await run_in_threadpool(
             answer_document_question, request.document_text, request.question, request.language, request.history

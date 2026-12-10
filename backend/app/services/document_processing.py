@@ -6,6 +6,7 @@ from rapidocr import EngineType, LangCls, LangDet, LangRec, ModelType, OCRVersio
 
 from app.core.config import MAX_DOCUMENT_PAGES, MAX_RENDER_PIXELS
 from app.schemas.documents import DocumentProcessingResponse, ExtractedPage
+from app.services.document_intelligence import extract_actions
 
 
 class DocumentProcessingError(Exception):
@@ -106,6 +107,7 @@ def process_document(data: bytes, filename: str, language: str) -> DocumentProce
             document_type=suffix,
             number_of_pages=len(pages),
             pages=pages,
+            actions=extract_actions(pages),
             processing_status="completed_with_warnings" if warnings else "completed",
             warnings=warnings,
         )
