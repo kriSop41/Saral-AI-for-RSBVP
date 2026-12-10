@@ -315,13 +315,15 @@ export function ShaderBackground({ className }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
+    const currentCanvas = canvasRef.current
+    if (!currentCanvas) return
+    const canvas: HTMLCanvasElement = currentCanvas
     const pendingRelease = pendingContextReleases.get(canvas)
     if (pendingRelease !== undefined) window.clearTimeout(pendingRelease)
     pendingContextReleases.delete(canvas)
-    const gl = canvas.getContext("webgl", { antialias: false })
-    if (!gl) return
+    const context = canvas.getContext("webgl", { antialias: false })
+    if (!context) return
+    const gl: WebGLRenderingContext = context
 
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type)!
